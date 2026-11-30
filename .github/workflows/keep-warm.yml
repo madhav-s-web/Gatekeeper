@@ -1,0 +1,21 @@
+# Pings the live services so Vercel rarely puts them to sleep (it scales a container to zero after
+# about 5 minutes without traffic). Management is woken first, because the gateway loads its routes from it.
+# GitHub may run scheduled jobs a few minutes late, so this reduces cold starts rather than removing them.
+name: Keep demo warm
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping services
+        run: |
+          for service in api-management-service smart-gateway-service analytics-service; do
+            curl -s -o /dev/null -m 60 -w "$service %{http_code} %{time_total}s\n" \
+              "https://gatekeeper-$service.vercel.app/health" || true
+          done

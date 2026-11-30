@@ -67,6 +67,14 @@ public class GatewayService {
 
         try {
             configurationLoader.ensureLoaded();
+            if(!configurationLoader.isLoaded()) {
+                // Routes never loaded (API Management unreachable): say "retry", not a misleading 404.
+                HttpHeaders headers = new HttpHeaders();
+                headers.set(HttpHeaders.RETRY_AFTER, "5");
+                return finish(request, null, error(HttpStatus.SERVICE_UNAVAILABLE,
+                        "The gateway is starting up; please retry in a few seconds", correlationId, headers),
+                        "NOT_READY", correlationId, startedAt);
+            }
             Optional<CompiledRoute> matchedRoute = routeRegistry.find(request.getRequestURI());
             if(matchedRoute.isEmpty()) {
                 throw new GatewayPolicyException(HttpStatus.NOT_FOUND,

@@ -48,5 +48,20 @@ class GatewayConfigurationLoaderTest {
 
         verify(client, times(1)).fetchActiveRoutes();
         assertThat(registry.size()).isZero();
+        assertThat(loader.isLoaded()).isFalse();
+    }
+
+    @Test
+    void firstLoadRetriesWhileManagementWakesUp() {
+        GatewayConfigurationLoader patient = new GatewayConfigurationLoader(client, registry, 3, 0);
+        when(client.fetchActiveRoutes())
+                .thenThrow(new IllegalStateException("management is still starting"))
+                .thenReturn(List.of(route()));
+
+        patient.ensureLoaded();
+
+        verify(client, times(2)).fetchActiveRoutes();
+        assertThat(patient.isLoaded()).isTrue();
+        assertThat(registry.find("/foodfast/orders/42")).isPresent();
     }
 }
