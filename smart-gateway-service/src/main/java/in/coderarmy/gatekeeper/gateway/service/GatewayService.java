@@ -37,6 +37,15 @@ public class GatewayService {
             "transfer-encoding", "keep-alive", "upgrade", "te", "trailer", "expect",
             "proxy-authorization", "proxy-connection");
 
+    /**
+     * Headers the hosting platform adds to incoming requests (Vercel's x-vercel-* tokens and signatures,
+     * its Forwarded / X-Real-IP). They are about our infrastructure, so they never leave the gateway.
+     */
+    private static boolean isPlatformHeader(String lowerCaseName) {
+        return lowerCaseName.startsWith("x-vercel-") || lowerCaseName.equals("forwarded")
+                || lowerCaseName.equals("x-real-ip");
+    }
+
     private final RouteRegistry routeRegistry;
     private final GatewayConfigurationLoader configurationLoader;
     private final ObjectMapper objectMapper;
@@ -179,7 +188,8 @@ public class GatewayService {
                                                      String correlationId) {
         Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for(String name : Collections.list(request.getHeaderNames())) {
-            if(!SKIPPED_HEADERS.contains(name.toLowerCase(Locale.ENGLISH))) {
+            String lowerCaseName = name.toLowerCase(Locale.ENGLISH);
+            if(!SKIPPED_HEADERS.contains(lowerCaseName) && !isPlatformHeader(lowerCaseName)) {
                 headers.put(name, new ArrayList<>(Collections.list(request.getHeaders(name))));
             }
         }

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GateKeeper Gateway</title>
+<style>
+    :root { --ink: #17221d; --muted: #5f6c65; --paper: #f4f2e9; --card: #fffef9; --line: #dcd9cd;
+            --forest: #183e32; --lime: #c9f66f; --red: #b83b3b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink);
+           font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; display: grid; gap: 24px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--forest); }
+    .mark { display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid var(--forest);
+            border-radius: 9px; font-size: 13px; }
+    h1 { margin: 0; font-size: clamp(28px, 5vw, 40px); line-height: 1.15; color: var(--forest); }
+    p { margin: 0; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; display: grid; gap: 14px; }
+    .route { font-family: ui-monospace, Menlo, monospace; font-size: 14px; background: #ebe9df; padding: 10px 12px;
+             border-radius: 8px; overflow-x: auto; white-space: nowrap; }
+    button { justify-self: start; font: 700 15px/1 inherit; padding: 14px 20px; border-radius: 10px; cursor: pointer;
+             border: 1px solid var(--forest); background: var(--lime); color: var(--forest); }
+    button:disabled { opacity: .6; cursor: wait; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; }
+    li b { display: block; color: var(--ink); }
+    li span { color: var(--muted); font-size: 14px; word-break: break-all; }
+    .ok { color: #2f7d4f; font-weight: 800; }
+    .bad { color: var(--red); font-weight: 800; }
+    .links { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+    a { color: var(--forest); font-weight: 700; }
+    .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+    <div class="brand"><span class="mark">GK</span>GateKeeper</div>
+
+    <div style="display:grid;gap:10px">
+        <h1>This is a live API gateway.</h1>
+        <p>Every request to this address passes through GateKeeper: it finds the tenant's route, checks the method and
+            rate limit, rewrites the path, adds headers and forwards it to the real service, then records the call for analytics.</p>
+    </div>
+
+    <section class="card">
+        <p>The sample tenant <b>FoodFast</b> has this route, configured in the dashboard:</p>
+        <div class="route">/foodfast/orders/**  →  https://httpbin.org/anything/**</div>
+        <button id="send" type="button">Send a request through the gateway</button>
+        <p id="waiting" class="hidden">Sending... the first call can take a few seconds while the service wakes up.</p>
+        <ul id="result" class="hidden"></ul>
+    </section>
+
+    <div class="links">
+        <a href="https://gatekeeper-api-management-service.vercel.app" target="_blank" rel="noopener">Open the dashboard (one-click read-only demo) →</a>
+        <a href="https://github.com/madhav-s-web/Gatekeeper" target="_blank" rel="noopener">Read the code on GitHub →</a>
+        <a href="/foodfast/orders/42" target="_blank" rel="noopener">See the raw response</a>
+    </div>
+</main>
+<script>
+(function () {
+    var button = document.getElementById("send");
+    var result = document.getElementById("result");
+    var waiting = document.getElementById("waiting");
+
+    function row(ok, title, detail) {
+        var li = document.createElement("li");
+        var icon = document.createElement("span");
+        icon.className = ok ? "ok" : "bad";
+        icon.textContent = ok ? "✓" : "✕";
+        var text = document.createElement("div");
+        var b = document.createElement("b");
+        b.textContent = title;
+        var s = document.createElement("span");
+        s.textContent = detail;
+        text.appendChild(b);
+        text.appendChild(s);
+        li.appendChild(icon);
+        li.appendChild(text);
+        result.appendChild(li);
+    }
+
+    button.addEventListener("click", async function () {
+        button.disabled = true;
+        waiting.classList.remove("hidden");
+        result.replaceChildren();
+        var started = performance.now();
+        try {
+            var response = await fetch("/foodfast/orders/42", { headers: { "Accept": "application/json" } });
+            var ms = Math.round(performance.now() - started);
+            var body = {};
+            try { body = await response.json(); } catch (ignored) { }
+            var headers = body.headers || {};
+            if (response.ok) {
+                row(true, "Route matched: /foodfast/orders/**", "Tenant FoodFast, method GET allowed");
+                row(true, "Forwarded to the real service", body.url || "httpbin.org");
+                row(true, "Header added by the gateway", "X-Gateway: " + (headers["X-Gateway"] || "(none)"));
+                row(true, "Tracking ID for this request", response.headers.get("X-Correlation-ID") || "-");
+                var limit = response.headers.get("X-RateLimit-Limit");
+                if (limit) {
+                    row(true, "Rate limit", response.headers.get("X-RateLimit-Remaining") + " of " + limit
+                        + " requests left this minute (send more to watch it count down)");
+                }
+                row(true, "Answered in " + ms + " ms", "HTTP " + response.status + "; the call was also logged for the Traffic page");
+            } else {
+                row(false, "HTTP " + response.status + " after " + ms + " ms",
+                    body.message || "Please try again in a few seconds.");
+            }
+        } catch (error) {
+            row(false, "Could not reach the gateway", "Please try again in a few seconds.");
+        } finally {
+            waiting.classList.add("hidden");
+            result.classList.remove("hidden");
+            button.disabled = false;
+            button.textContent = "Send another request";
+        }
+    });
+})();
+</script>
+</body>
+</html>

@@ -40,7 +40,7 @@
             "routeTargetPathPrefix", "routeRequestsPerMinute", "routeResponseTimeout", "routeAllowedMethods",
             "routeIdempotency", "routeActive", "addHeaderRuleButton", "headerRulesContainer", "versionsDialog",
             "versionsDialogTitle", "versionsTimeline", "toastContainer", "trafficSection", "trafficContent",
-            "refreshTrafficButton"
+            "refreshTrafficButton", "demoLoginButton", "demoBanner"
         ];
 
         ids.forEach(function(id) {
@@ -85,13 +85,7 @@
             });
         });
 
-        document.querySelectorAll(".demo-login").forEach(function(button) {
-            button.addEventListener("click", function() {
-                elements.loginUsername.value = button.dataset.username;
-                elements.loginPassword.value = button.dataset.password;
-                elements.loginPassword.focus();
-            });
-        });
+        elements.demoLoginButton.addEventListener("click", demoLogin);
     }
 
     function restoreSession() {
@@ -131,18 +125,8 @@
                 throw new Error("This panel supports platform and tenant administrators only.");
             }
 
-            state.token = response.token;
-            state.username = elements.loginUsername.value.trim();
-            state.role = response.role;
-            state.organizationId = response.organizationId;
-            sessionStorage.setItem(SESSION_KEY, JSON.stringify({
-                token: state.token,
-                username: state.username,
-                role: state.role,
-                organizationId: state.organizationId
-            }));
+            startSession(response, elements.loginUsername.value.trim());
             elements.loginForm.reset();
-            showDashboard();
         }
         catch(error) {
             elements.loginError.textContent = error.message;
@@ -151,6 +135,41 @@
         finally {
             setButtonLoading(elements.loginButton, false, "Sign in");
         }
+    }
+
+    // One click for visitors: a read-only session for the sample tenant, no account needed.
+    async function demoLogin() {
+        setButtonLoading(elements.demoLoginButton, true, "Opening the demo...");
+        elements.loginError.classList.add("hidden");
+        try {
+            var response = await api("/api/auth/demo", { method: "POST", publicRequest: true });
+            startSession(response, "Demo visitor");
+        }
+        catch(error) {
+            elements.loginError.textContent = "The demo is waking up or unavailable. Please try again in a few seconds.";
+            elements.loginError.classList.remove("hidden");
+        }
+        finally {
+            setButtonLoading(elements.demoLoginButton, false, "Try the live demo (read-only)");
+        }
+    }
+
+    function startSession(response, username) {
+        state.token = response.token;
+        state.username = username;
+        state.role = response.role;
+        state.organizationId = response.organizationId;
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+            token: state.token,
+            username: state.username,
+            role: state.role,
+            organizationId: state.organizationId
+        }));
+        showDashboard();
+    }
+
+    function isReadOnly() {
+        return state.role === "TENANT_VIEWER";
     }
 
     function logout(showMessage) {
@@ -183,6 +202,8 @@
         elements.userInitials.textContent = initials(state.username);
         elements.roleBadge.textContent = state.role;
         elements.breadcrumbRole.textContent = state.role === "PLATFORM_ADMIN" ? "PLATFORM" : "TENANT";
+        document.body.classList.toggle("read-only", isReadOnly());
+        elements.demoBanner.classList.toggle("hidden", !isReadOnly());
         buildNavigation();
         navigate("overview");
     }
@@ -311,7 +332,7 @@
             '<div class="spotlight-card"><div><p class="eyebrow" style="color:var(--lime)">GATEWAY CONFIGURATION</p>' +
             '<h2>Shape traffic before it reaches your services.</h2>' +
             '<p>Define paths, destinations, methods, rate limits, idempotency and header transformations. Every mutation receives a durable version.</p></div>' +
-            '<button class="button" type="button" id="overviewTenantAction">Manage routes →</button></div>';
+            '<button class="button" type="button" id="overviewTenantAction">' + (isReadOnly() ? "View routes →" : "Manage routes →") + '</button></div>';
         document.getElementById("overviewTenantAction").addEventListener("click", function() { navigate("routes"); });
     }
 
@@ -540,9 +561,9 @@
                 '<td class="cell-secondary">v' + route.configurationVersion + '</td>' +
                 '<td class="align-right"><div class="row-actions">' +
                 '<button class="row-action" data-action="versions" data-id="' + route.id + '">Versions</button>' +
-                '<button class="row-action" data-action="toggle" data-id="' + route.id + '">' + (route.active ? "Deactivate" : "Activate") + '</button>' +
-                '<button class="row-action" data-action="edit" data-id="' + route.id + '">Edit</button>' +
-                '<button class="row-action danger" data-action="delete" data-id="' + route.id + '">Delete</button>' +
+                '<button class="row-action write-only" data-action="toggle" data-id="' + route.id + '">' + (route.active ? "Deactivate" : "Activate") + '</button>' +
+                '<button class="row-action write-only" data-action="edit" data-id="' + route.id + '">Edit</button>' +
+                '<button class="row-action danger write-only" data-action="delete" data-id="' + route.id + '">Delete</button>' +
                 '</div></td></tr>';
         }).join("");
 
@@ -735,7 +756,7 @@
             '<div><span>CREATED</span><strong>' + formatDate(organization.createdAt) + '</strong></div>' +
             '<div><span>LAST UPDATED</span><strong>' + formatDate(organization.updatedAt) + '</strong></div>' +
             '</div></article>' +
-            '<form id="tenantOrganizationForm" class="profile-card profile-edit"><div><h3>Update display name</h3>' +
+            '<form id="tenantOrganizationForm" class="profile-card profile-edit write-only"><div><h3>Update display name</h3>' +
             '<p>The URL slug and lifecycle status remain platform-controlled.</p></div>' +
             '<label class="field"><span>Organization name</span><input id="tenantOrganizationName" maxlength="150" value="' + escapeAttribute(organization.name) + '" required></label>' +
             '<button class="button" type="submit">Save name</button></form>';
@@ -914,6 +935,9 @@
     }
 
     function humanRole(role) {
+        if(role === "TENANT_VIEWER") {
+            return "Read-only demo";
+        }
         return role === "PLATFORM_ADMIN" ? "Platform admin" : "Tenant admin";
     }
 

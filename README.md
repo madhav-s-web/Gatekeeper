@@ -1,20 +1,26 @@
 # GateKeeper — Multi-tenant API Gateway
 
-Three Spring Boot 4 / Java 21 microservices plus a web dashboard.
+A gateway that many companies (tenants) share: it routes each request to the right backend, rate-limits it,
+stops duplicate payments, and records every call. Three Spring Boot 4 / Java 21 microservices plus a web dashboard,
+deployed live on Vercel.
 
-## 🌐 Live demo (deployed on Vercel)
+## 🌐 Try it in one minute (no sign-up)
+
+1. **[Open the gateway](https://gatekeeper-smart-gateway-service.vercel.app)** and click **Send a request through the gateway**.
+   You'll see the route it matched, where it forwarded the call, the header it added, the tracking ID and the rate limit.
+2. **[Open the dashboard](https://gatekeeper-api-management-service.vercel.app)** and click **Try the live demo (read-only)**.
+   Browse the sample tenant's routes, version history, audit log and live traffic. Editing is turned off, so look around freely.
+
+The services sleep when idle, so the very first click can take ~15 s.
 
 | | Link |
 |---|---|
-| **Dashboard** (control plane) | https://gatekeeper-api-management-service.vercel.app |
-| **Gateway** — a live route, proxied to httpbin.org | https://gatekeeper-smart-gateway-service.vercel.app/foodfast/orders/42 |
-| Gateway health | https://gatekeeper-smart-gateway-service.vercel.app/health |
-| Analytics health | https://gatekeeper-analytics-service.vercel.app/health |
+| Gateway (demo page) | https://gatekeeper-smart-gateway-service.vercel.app |
+| Dashboard (control plane) | https://gatekeeper-api-management-service.vercel.app |
+| A raw proxied call (httpbin.org echo) | https://gatekeeper-smart-gateway-service.vercel.app/foodfast/orders/42 |
+| Health checks | [gateway](https://gatekeeper-smart-gateway-service.vercel.app/health) · [analytics](https://gatekeeper-analytics-service.vercel.app/health) |
 
-Open the gateway link and you'll get httpbin's echo of the forwarded request: the gateway matched
-`/foodfast/orders/**`, rewrote the path to `/anything/42`, added an `X-Gateway: gatekeeper` header and recorded
-the call for the dashboard's **Traffic** page. Dashboard logins are private; demo access on request.
-Services sleep when idle, so the first request can take ~15 s. How it's deployed: [DEPLOY.md](DEPLOY.md).
+How it's deployed: [DEPLOY.md](DEPLOY.md).
 
 ## Architecture
 
@@ -56,7 +62,8 @@ Open **http://localhost:8081** and sign in with the demo account `platform-admin
 (seeded by Flyway `V3`; change it outside local development).
 
 1. **Organizations → + New organization**: name `FoodFast`, slug `foodfast`. Set its status to **ACTIVE**.
-2. **Admin**: create `foodfast-admin` / `foodfast123`. Sign out, then sign in with the **FoodFast** shortcut.
+2. **Admin**: create `foodfast-admin` / `foodfast123`. Sign out, then sign in as `foodfast-admin`.
+   (Or click **Try the live demo** for a read-only view of the `foodfast` tenant; set `DEMO_ORGANIZATION` to show another one.)
 3. **Routes → + New route**: path `/foodfast/orders/**`, target `http://localhost:8093`, prefix `/orders`, tick **Active**.
 4. Call it through the gateway: `curl -i http://localhost:8080/foodfast/orders/42`
    (forwarded to `http://localhost:8093/orders/42`).
@@ -66,7 +73,7 @@ Open **http://localhost:8081** and sign in with the demo account `platform-admin
 
 | | Endpoint | Role |
 |---|---|---|
-| Auth | `POST /api/auth/login` | public |
+| Auth | `POST /api/auth/login`, `POST /api/auth/demo` (read-only token for the demo tenant) | public |
 | Organizations | `GET/POST /api/platform/organizations`, `GET/PUT/DELETE /{id}`, `PATCH /{id}/status` | PLATFORM_ADMIN |
 | Tenant admin | `GET/POST/PUT/DELETE /api/platform/organizations/{id}/tenant-admin` | PLATFORM_ADMIN |
 | Routes | `GET/POST /api/tenant/routes`, `GET/PUT/DELETE /{id}`, `PATCH /{id}/status` | TENANT_ADMIN |

@@ -34,7 +34,9 @@ public class SecurityConfig {
                         // Protected by the X-Ingest-Token shared secret instead of a user JWT.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/internal/access-events").permitAll()
                         .requestMatchers("/api/platform/**").hasRole("PLATFORM_ADMIN")
-                        .requestMatchers("/api/tenant/**").hasRole("TENANT_ADMIN")
+                        // The read-only demo viewer (TENANT_VIEWER) may see its tenant's traffic too.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/tenant/**")
+                                .hasAnyRole("TENANT_ADMIN", "TENANT_VIEWER")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> jwt.jwtAuthenticationConverter(
                         token -> new JwtAuthenticationToken(token,

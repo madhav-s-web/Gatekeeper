@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.http.HttpMethod;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -33,8 +34,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/config.js", "/favicon.ico",
-                                "/health", "/api/auth/login").permitAll()
+                                "/health", "/api/auth/login", "/api/auth/demo").permitAll()
                         .requestMatchers("/api/platform/**").hasRole("PLATFORM_ADMIN")
+                        // The demo viewer may read its tenant's data; only a tenant admin may change it.
+                        .requestMatchers(HttpMethod.GET, "/api/tenant/**").hasAnyRole("TENANT_ADMIN", "TENANT_VIEWER")
                         .requestMatchers("/api/tenant/**").hasRole("TENANT_ADMIN")
                         .requestMatchers("/api/gateway/**").hasRole("GATEWAY_SERVICE")
                         .anyRequest().authenticated()

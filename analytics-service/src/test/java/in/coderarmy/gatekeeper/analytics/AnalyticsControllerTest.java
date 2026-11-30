@@ -62,5 +62,9 @@ class AnalyticsControllerTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/tenant/analytics/summary?hours=0").with(user("TENANT_ADMIN", 7L)))
                 .andExpect(status().isBadRequest());
+        // The read-only demo viewer sees its tenant's traffic, but nothing platform-wide
+        mvc.perform(get("/api/tenant/analytics/summary").with(user("TENANT_VIEWER", 7L))).andExpect(status().isOk());
+        mvc.perform(get("/api/platform/analytics/organizations/7/summary").with(user("TENANT_VIEWER", 7L)))
+                .andExpect(status().isForbidden());
     }
 }

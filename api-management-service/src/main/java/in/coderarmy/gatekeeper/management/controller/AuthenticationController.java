@@ -25,4 +25,10 @@ public class AuthenticationController {
         return ResponseEntity.ok(authenticationService.login(request));
     }
 
+    /** Read-only token for the demo organization, so visitors can explore without an account. */
+    @PostMapping("/demo")
+    public ResponseEntity<LoginResponse> demo() {
+        return ResponseEntity.ok(authenticationService.demoLogin());
+    }
+
 }

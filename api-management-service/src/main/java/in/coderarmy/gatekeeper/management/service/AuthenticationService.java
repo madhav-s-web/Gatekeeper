@@ -3,9 +3,11 @@ package in.coderarmy.gatekeeper.management.service;
 import in.coderarmy.gatekeeper.management.dto.requestDto.LoginRequest;
 import in.coderarmy.gatekeeper.management.dto.responseDto.LoginResponse;
 import in.coderarmy.gatekeeper.management.entity.ManagementUser;
+import in.coderarmy.gatekeeper.management.entity.Organization;
 import in.coderarmy.gatekeeper.management.entity.OrganizationStatus;
 import in.coderarmy.gatekeeper.management.exception.ApiException;
 import in.coderarmy.gatekeeper.management.repository.ManagementUserRepository;
+import in.coderarmy.gatekeeper.management.repository.OrganizationRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,18 +24,27 @@ import java.time.Instant;
 @Service
 public class AuthenticationService {
 
+    /** Role of the public demo token: may read one tenant's data, never change it. */
+    public static final String DEMO_ROLE = "TENANT_VIEWER";
+
     private final ManagementUserRepository managementUserRepository;
+    private final OrganizationRepository organizationRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
     private final long expirationSeconds;
+    private final String demoOrganizationSlug;
 
     public AuthenticationService(ManagementUserRepository managementUserRepository,
+                                 OrganizationRepository organizationRepository,
                                  PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
-                                 @Value("${security.jwt.expiration-seconds}") long expirationSeconds) {
+                                 @Value("${security.jwt.expiration-seconds}") long expirationSeconds,
+                                 @Value("${gatekeeper.demo-organization:}") String demoOrganizationSlug) {
         this.managementUserRepository = managementUserRepository;
+        this.organizationRepository = organizationRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.expirationSeconds = expirationSeconds;
+        this.demoOrganizationSlug = demoOrganizationSlug;
     }
 
     @Transactional(readOnly = true)
@@ -50,15 +61,33 @@ public class AuthenticationService {
             throw new ApiException(HttpStatus.FORBIDDEN, "The organization is not active");
         }
 
-        Instant issuedAt = Instant.now();
-        String role = user.getRole().getName();
         Long organizationId = user.getOrganization() == null ? null : user.getOrganization().getId();
+        return issue(user.getUsername(), user.getRole().getName(), organizationId);
+    }
+
+    /**
+     * One-click access for visitors (e.g. recruiters): a read-only token for the configured demo organization.
+     * No password is involved because the token cannot change anything (see SecurityConfig).
+     */
+    @Transactional(readOnly = true)
+    public LoginResponse demoLogin() {
+        if(demoOrganizationSlug == null || demoOrganizationSlug.isBlank()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "The demo is not enabled");
+        }
+        Organization organization = organizationRepository.findBySlugIgnoreCase(demoOrganizationSlug)
+                .filter(found -> found.getStatus() == OrganizationStatus.ACTIVE)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "The demo is not available right now"));
+        return issue("demo-viewer", DEMO_ROLE, organization.getId());
+    }
+
+    private LoginResponse issue(String username, String role, Long organizationId) {
+        Instant issuedAt = Instant.now();
 
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer("gatekeeper-api-management")
                 .issuedAt(issuedAt)
                 .expiresAt(issuedAt.plusSeconds(expirationSeconds))
-                .subject(user.getUsername())
+                .subject(username)
                 .claim("role", role);
 
         if(organizationId != null) {

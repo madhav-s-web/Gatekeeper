@@ -403,10 +403,45 @@ button {
     font-size: 11px;
 }
 
-.demo-access > div {
+.demo-access > small {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.button-demo {
+    border-color: var(--forest-2);
+    color: var(--forest);
+    background: var(--lime);
+}
+
+.button-demo:hover {
+    background: #b9ea55;
+}
+
+/* Read-only demo: hide every control that changes data (the API refuses those calls too). */
+.read-only .write-only {
+    display: none !important;
+}
+
+.demo-banner {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
+    margin: 0 32px 4px;
+    padding: 12px 16px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    border: 1px solid rgba(37, 94, 76, 0.25);
+    border-radius: var(--radius-small);
+    color: var(--forest);
+    background: rgba(201, 246, 111, 0.28);
+    font-size: 13px;
+}
+
+.demo-banner a {
+    color: var(--forest);
+    font-weight: 700;
 }
 
 .chip {

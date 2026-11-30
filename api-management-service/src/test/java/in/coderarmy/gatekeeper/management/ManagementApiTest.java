@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Runs the real app on H2 with the course's Flyway migrations (including the seeded demo accounts). */
-@SpringBootTest
+@SpringBootTest(properties = "gatekeeper.demo-organization=demo-shop")
 @AutoConfigureMockMvc
 class ManagementApiTest {
 
@@ -103,6 +103,56 @@ class ManagementApiTest {
                 .andExpect(jsonPath("$.message").value("Invalid username or password"));
         mvc.perform(get("/index.html")).andExpect(status().isOk());
         mvc.perform(get("/health")).andExpect(status().isOk()).andExpect(jsonPath("$.dbStatus").value("UP"));
+    }
+
+    @Test
+    void demoVisitorCanLookButNotChangeAnything() throws Exception {
+        // No demo organization yet: a clear 404, not a broken login
+        mvc.perform(post("/api/auth/demo")).andExpect(status().isNotFound());
+
+        String platform = login("platform-admin", "platform123");
+        JsonNode org = body(mvc.perform(auth(post("/api/platform/organizations"), platform)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Demo Shop\",\"slug\":\"demo-shop\"}"))
+                .andExpect(status().isCreated()));
+        long orgId = org.get("id").asLong();
+        mvc.perform(auth(patch("/api/platform/organizations/" + orgId + "/status"), platform)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(post("/api/platform/organizations/" + orgId + "/tenant-admin"), platform)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"demo-shop-admin\",\"password\":\"secret123\",\"enabled\":true}"))
+                .andExpect(status().isCreated());
+        String admin = login("demo-shop-admin", "secret123");
+        mvc.perform(auth(post("/api/tenant/routes"), admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(route("orders", "/demo-shop/orders/**", "")))
+                .andExpect(status().isCreated());
+
+        // One click, no password: a read-only token for that organization
+        JsonNode demo = body(mvc.perform(post("/api/auth/demo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("TENANT_VIEWER"))
+                .andExpect(jsonPath("$.organizationId").value(orgId)));
+        String viewer = demo.get("token").asString();
+
+        // It can read everything of its own tenant...
+        mvc.perform(auth(get("/api/tenant/routes"), viewer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].routeId").value("orders"));
+        mvc.perform(auth(get("/api/tenant/route-versions/orders"), viewer)).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/tenant/audit-records"), viewer)).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/tenant/organization"), viewer)).andExpect(status().isOk());
+
+        // ...but cannot change anything, and cannot reach platform or gateway APIs
+        long routeId = body(mvc.perform(auth(get("/api/tenant/routes"), viewer))).get(0).get("id").asLong();
+        expect(viewer, route("hack", "/demo-shop/hack/**", ""), 403);
+        mvc.perform(auth(delete("/api/tenant/routes/" + routeId), viewer)).andExpect(status().isForbidden());
+        mvc.perform(auth(patch("/api/tenant/routes/" + routeId + "/status"), viewer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(auth(put("/api/tenant/organization"), viewer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Hacked\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(auth(get("/api/platform/organizations"), viewer)).andExpect(status().isForbidden());
+        mvc.perform(auth(get("/api/gateway/routes"), viewer)).andExpect(status().isForbidden());
     }
 
     // ---------------------------------------------------------------- helpers

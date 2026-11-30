@@ -13,6 +13,8 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
 
     boolean existsBySlugIgnoreCase(String slug);
 
+    Optional<Organization> findBySlugIgnoreCase(String slug);
+
     List<Organization> findAllByStatusNot(OrganizationStatus status);
 
     Optional<Organization> findByIdAndStatusNot(Long id, OrganizationStatus status);

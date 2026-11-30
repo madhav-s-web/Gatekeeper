@@ -59,12 +59,11 @@
             </button>
 
             <div class="demo-access">
-                <span>Demo shortcuts</span>
-                <div>
-                    <button type="button" class="chip demo-login" data-username="platform-admin" data-password="platform123">Platform</button>
-                    <button type="button" class="chip demo-login" data-username="foodfast-admin" data-password="foodfast123">FoodFast</button>
-                    <button type="button" class="chip demo-login" data-username="quickshop-admin" data-password="quickshop123">QuickShop</button>
-                </div>
+                <span>Just looking around? No account needed.</span>
+                <button id="demoLoginButton" class="button button-demo button-wide" type="button">
+                    <span>Try the live demo (read-only)</span><span aria-hidden="true">→</span>
+                </button>
+                <small>Explore a sample tenant's routes, version history, audit log and live traffic. Nothing can be changed.</small>
             </div>
         </form>
     </section>
@@ -101,6 +100,11 @@
                 <span id="roleBadge" class="role-badge">PLATFORM_ADMIN</span>
             </div>
         </header>
+
+        <div id="demoBanner" class="demo-banner hidden">
+            <span><strong>Read-only demo.</strong> You're viewing a sample tenant. Editing is turned off, so look around freely.</span>
+            <a href="https://github.com/madhav-s-web/Gatekeeper" target="_blank" rel="noopener">View the code on GitHub →</a>
+        </div>
 
         <div id="pageContent" class="page-content">
             <section id="overviewSection" class="page-section"></section>
@@ -142,7 +146,7 @@
                         <h1>Routes</h1>
                         <p class="muted">Routing, traffic controls and transformations for your organization.</p>
                     </div>
-                    <button id="createRouteButton" class="button button-primary" type="button">+ New route</button>
+                    <button id="createRouteButton" class="button button-primary write-only" type="button">+ New route</button>
                 </div>
                 <div class="table-card">
                     <div class="table-toolbar">

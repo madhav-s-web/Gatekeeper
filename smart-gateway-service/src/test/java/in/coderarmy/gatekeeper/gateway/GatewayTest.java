@@ -102,6 +102,26 @@ class GatewayTest {
     }
 
     @Test
+    void hostingPlatformHeadersNeverReachTheTarget() throws Exception {
+        HttpResponse<String> response = send(get("/foodfast/orders/7")
+                .header("X-Vercel-Oidc-Token", "secret-token")
+                .header("Forwarded", "for=1.2.3.4;sig=secret"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("\"platform\":\"null|null\"");
+        assertThat(response.body()).doesNotContain("secret");
+    }
+
+    @Test
+    void homePageExplainsTheDemo() throws Exception {
+        HttpResponse<String> page = send(get("/"));
+
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.headers().firstValue("Content-Type")).hasValueSatisfying(type -> assertThat(type).startsWith("text/html"));
+        assertThat(page.body()).contains("GateKeeper").contains("/foodfast/orders/42");
+    }
+
+    @Test
     void unknownPathWrongMethodAndRateLimit() throws Exception {
         assertThat(send(get("/nobody/here")).statusCode()).isEqualTo(404);
 
@@ -191,10 +211,12 @@ class GatewayTest {
             try { Thread.sleep(1500); } catch(InterruptedException ignored) { }
         }
         String gatewayHeader = exchange.getRequestHeaders().getFirst("X-Gateway");
+        String platformHeaders = exchange.getRequestHeaders().getFirst("X-Vercel-Oidc-Token") + "|"
+                + exchange.getRequestHeaders().getFirst("Forwarded");
         exchange.getResponseHeaders().add("X-Powered-By", "fake-target");
         respond(exchange, "POST".equals(exchange.getRequestMethod()) ? 201 : 200,
                 "{\"call\":" + TARGET_CALLS.get() + ",\"path\":\"" + exchange.getRequestURI() + "\",\"x-gateway\":\""
-                        + gatewayHeader + "\"}");
+                        + gatewayHeader + "\",\"platform\":\"" + platformHeaders + "\"}");
     }
 
     static void respond(HttpExchange exchange, int status, String body) throws IOException {
